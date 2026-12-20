@@ -2055,6 +2055,11 @@ html[data-dream-skin="active"][data-codex-os="win32"][data-codex-window-chrome="
   margin-top: 0 !important;
 }
 
+html[data-dream-skin="active"][data-codex-os="win32"]
+  [data-app-shell-workspace-row] > aside.app-shell-left-panel {
+  z-index: 1;
+}
+
 /* Do not blur the wallpaper a second time through the Windows menu bar. */
 html[data-dream-skin="active"][data-codex-os="win32"][data-codex-window-chrome="application-menu"]
   :is([class~="group/application-menu-top-bar"], [class*="_ApplicationMenuTopBar_"]) {
