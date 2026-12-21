@@ -1251,6 +1251,12 @@ html[data-dream-skin="active"] __DREAM_SELECTOR_SHELL_MAIN__:not(:has(__DREAM_SE
   background-image: none !important;
 }
 
+/* Native wide diagrams can extend beyond the message that paints their background. */
+html[data-dream-skin="active"] .thread-scroll-container [data-markdown-text-style]
+  [data-wide-markdown-block-kind="mermaid"] {
+  max-width: 100% !important;
+}
+
 html[data-dream-skin="active"] [data-local-conversation-final-assistant="true"][data-ds-part="message"]
   [data-wide-markdown-block-kind="image"] {
   max-width: 100%;

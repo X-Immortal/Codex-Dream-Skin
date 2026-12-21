@@ -731,6 +731,11 @@ export async function runRendererRuntimeTest(assetRoot) {
   );
   assert.match(
     css,
+    /\.thread-scroll-container \[data-markdown-text-style\]\s+\[data-wide-markdown-block-kind="mermaid"\]\s*\{\s*max-width:\s*100%\s*!important;/,
+    "Inline Mermaid blocks must fit the message without limiting the expanded viewer.",
+  );
+  assert.match(
+    css,
     /\[data-response-annotation-conversation\]\[data-response-annotation-target\][\s\S]{0,900}backdrop-filter:\s*blur\(20px\)/,
     "Streaming reasoning needs a readable single themed surface.",
   );
