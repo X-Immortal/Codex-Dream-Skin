@@ -36,7 +36,7 @@ function classList(initial) {
 function makeFixture({
   nativeAppearance = "dark", settings = false, settingsPanel = false, adopted = true,
   generic = false, genericComposer = true, genericHome = false, genericSearch = false,
-  modernMessages = false, modernComposerLayout = false, cachedPages = false,
+  modernMessages = false, modernComposerLayout = false, cachedPages = false, nativeDialogs = false,
   pathname = "/index.html", initialRoute = "",
 } = {}) {
   const attrs = new Map();
@@ -235,6 +235,16 @@ function makeFixture({
     }
     register(':is(.composer-surface-chrome, [class*="_ComposerLayoutRoot_"], [data-composer-surface-variant][data-composer-radius-variant])', partFixtures.composer);
     register(':is(.composer-surface-chrome [class*="_footer_"], [class*="_ComposerLayoutRoot_"] [class*="_ComposerLayoutFooter_"], [data-composer-surface-variant][data-composer-radius-variant] :is([data-composer-footer-responsive], [class*="_ComposerLayoutFooter_"], [class*="_footer_"]))', partFixtures.composerToolbar);
+  }
+  if (nativeDialogs) {
+    partFixtures.dialog = makeDomNode("dialog", body);
+    partFixtures.popoverHost = makeDomNode("popover-host", body, new Map([["popover", "manual"]]));
+    partFixtures.popoverSurface = makeDomNode("popover-surface", partFixtures.popoverHost,
+      new Map(), [":scope > [data-anchor-positioning]"]);
+    partFixtures.unanchoredPopover = makeDomNode("unanchored-popover", body, new Map([["popover", "auto"]]));
+    register('[role="dialog"]', partFixtures.dialog);
+    register('[role="dialog"]', partFixtures.popoverHost);
+    register('[role="dialog"]', partFixtures.unanchoredPopover);
   }
   if (cachedPages) {
     const page = (name, active) => makeDomNode(name, body,
@@ -468,6 +478,16 @@ export async function runRendererRuntimeTest(assetRoot) {
     "Utility route surfaces must stay route-scoped; an unscoped .bg-surface reset would also strip dialogs, menus and form cards.",
   );
   const sidebar = "(?:__DREAM_SELECTOR_LEFT_PANEL__|aside\\.app-shell-left-panel)";
+  assert.match(
+    css,
+    /button:not\(\[data-interactive-row-button\]\):hover,/,
+    "The row should paint the hover background around its title button.",
+  );
+  assert.match(
+    css,
+    /\[aria-current="page"\]:not\(\[data-interactive-row-button\]\)\s*\{/,
+    "The row should paint the selected background and border around its title button.",
+  );
   const noInlineColor = "svg:not\\(\\[style\\^=[\"']color:[\"']\\]\\):not\\(\\[style\\*=[\"'];color:[\"']\\]\\):not\\(\\[style\\*=[\"']; color:[\"']\\]\\)";
   assert.match(
     css,
@@ -723,6 +743,11 @@ export async function runRendererRuntimeTest(assetRoot) {
     css,
     /\[data-local-conversation-item-target-ids\][\s\S]{0,900}backdrop-filter:\s*blur\(18px\)/,
     "Expanded command details need a readable themed surface.",
+  );
+  assert.doesNotMatch(
+    css,
+    /\[data-local-conversation-item-target-ids\]\s+:is\([^)]*\bspan\b[^)]*\)\s*\{[^}]*\bopacity:\s*1\s*!important/,
+    "Activity summary labels and icons must retain their native opacity during transitions.",
   );
   assert.match(
     css,
@@ -1027,6 +1052,19 @@ export async function runRendererRuntimeTest(assetRoot) {
     "Codex 26.727 assistant message containers must expose the public message part.");
   assert.equal(modernMessages.partFixtures.followupBubble.getAttribute("data-ds-part"), "message",
     "Standalone user bubbles must expose the public message part.");
+
+  const nativeDialogs = makeFixture({ nativeDialogs: true });
+  vm.runInNewContext(nativeDialogs.payloadFor(), nativeDialogs.context);
+  assert.equal(nativeDialogs.partFixtures.dialog.getAttribute("data-ds-part"), "dialog",
+    "A regular dialog must retain its theme part.");
+  assert.equal(nativeDialogs.partFixtures.popoverHost.getAttribute("data-ds-part"), "dialog",
+    "An anchored popover must retain its public dialog part.");
+  assert.equal(nativeDialogs.partFixtures.popoverSurface.getAttribute("data-ds-part"), null,
+    "The anchored surface inherits the dialog blur without a second dialog part.");
+  assert.match(css, /\[data-ds-part="dialog"\]\[popover\]:has\(> \[data-anchor-positioning\]\)\s*\{\s*backdrop-filter: none !important;/);
+  assert.match(css, /\[data-ds-part="dialog"\]\[popover\] > \[data-anchor-positioning\]\s*\{\s*backdrop-filter: var\(--ds-community-dialog-backdrop-filter, blur\(24px\)\) !important;/);
+  assert.equal(nativeDialogs.partFixtures.unanchoredPopover.getAttribute("data-ds-part"), "dialog",
+    "A popover without an anchor surface must retain its theme part.");
 
   const generic = makeFixture({ nativeAppearance: "dark", generic: true });
   vm.runInNewContext(generic.payloadFor(), generic.context);
