@@ -1279,10 +1279,13 @@ html[data-dream-skin="active"] [data-markdown-text-style]
 
 /* Streaming reasoning is not yet inside the final assistant message. Give it
    one readable surface, then remove the nested decoration after finalization. */
+html[data-dream-skin="active"]__DREAM_ANNOTATION_SCOPE__ .thread-scroll-container
+  [data-response-annotation-conversation][data-response-annotation-target] {
+  margin-block: 4px 10px !important;
+}
 html[data-dream-skin="active"] .thread-scroll-container
   [data-response-annotation-conversation][data-response-annotation-target] {
   box-sizing: border-box;
-  margin-block: 4px 10px !important;
   padding: 14px 16px !important;
   border: 1px solid rgb(var(--ds-muted-rgb) / .18) !important;
   border-radius: 18px !important;
@@ -1296,10 +1299,14 @@ html[data-dream-skin="active"] .thread-scroll-container
   backdrop-filter: blur(20px) saturate(125%) brightness(104%) !important;
 }
 
-html[data-dream-skin="active"] .thread-scroll-container
+html[data-dream-skin="active"]__DREAM_ANNOTATION_SCOPE__ .thread-scroll-container
   [data-local-conversation-final-assistant]
   [data-response-annotation-conversation][data-response-annotation-target] {
   margin: 0 !important;
+}
+html[data-dream-skin="active"] .thread-scroll-container
+  [data-local-conversation-final-assistant]
+  [data-response-annotation-conversation][data-response-annotation-target] {
   border-color: transparent !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -1819,6 +1826,8 @@ html[data-dream-skin="active"] [role="dialog"] [data-testid="image-preview-dismi
 html[data-dream-skin="active"] [role="dialog"]:has([data-testid="image-preview-dismiss-area"] table) [data-testid="image-preview-dismiss-area"] [class~="bg-inherit"] {
   background: transparent !important;
 }
+
+/* __DREAM_THEME_CSS__ */
 
 html[data-dream-skin="active"][data-dream-appearance~="sidebar"] [data-ds-part="sidebar"] {
   --ds-user-surface-alpha: var(--ds-sidebar-alpha);

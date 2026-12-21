@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { composeAtelierCss } from "./atelier-css.mjs";
 import { cssPredicateManifest } from "./css-predicate-cache.mjs";
 import { adaptWindowsHomeCss } from "./windows-home-css.mjs";
 import { adaptWindowsReducedMotionCss } from "./windows-motion-css.mjs";
@@ -11,8 +12,10 @@ import { validateAppearancePresets } from "../runtime/theme-preferences.mjs";
 
 const toolsRoot = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(toolsRoot, "..");
-const checkOnly = process.argv.slice(2).includes("--check");
-const unknown = process.argv.slice(2).filter((arg) => arg !== "--check");
+const args = process.argv.slice(2);
+const checkOnly = args.includes("--check");
+const withoutAtelier = args.includes("--without-atelier");
+const unknown = args.filter((arg) => arg !== "--check" && arg !== "--without-atelier");
 if (unknown.length) throw new Error(`Unknown argument: ${unknown[0]}`);
 
 const selectorSource = await fs.readFile(path.join(toolsRoot, "selectors.json"), "utf8");
@@ -117,7 +120,9 @@ function compileWindowsImageMetadata(source) {
   return `${imports}${source.trimEnd()}\n${WINDOWS_IMAGE_METADATA_CLI}`;
 }
 
-const sourceCss = await fs.readFile(path.join(projectRoot, "runtime", "dream-skin.css"), "utf8");
+const baseCss = await fs.readFile(path.join(projectRoot, "runtime", "dream-skin.css"), "utf8");
+const atelierCss = withoutAtelier ? null : await fs.readFile(path.join(projectRoot, "runtime", "atelier.css"), "utf8");
+const sourceCss = composeAtelierCss(baseCss, atelierCss);
 const expandedCss = compileSelectorTokens(sourceCss, "runtime/dream-skin.css");
 const windowsShellCss = await fs.readFile(path.join(toolsRoot, "windows-shell.css"), "utf8");
 const windowsCss = compileSelectorTokens(adaptWindowsReducedMotionCss(adaptWindowsHomeCss(sourceCss)), "runtime/dream-skin.css (Windows)") + windowsShellCss;
