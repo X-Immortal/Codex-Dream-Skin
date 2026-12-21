@@ -15,7 +15,7 @@
 
 <a href="https://trendshift.io/repositories/84043?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-84043" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/84043/daily" alt="Fei-Away%2FCodex-Dream-Skin | Trendshift" width="250" height="55"/></a>
 
-[English](README.md) | 中文 | [更新日志](https://github.com/Fei-Away/Codex-Dream-Skin/releases)
+[English](README.md) | 中文 | [更新日志](https://github.com/Fei-Away/Codex-Dream-Skin/releases) | [橘花书房自用版维护说明](docs/atelier.md)
 
 **[安装](#安装) · [主题库](#主题库与社区) · [它能做什么](#它能做什么) · [导入主题](#导入主题-zip) · [开发者](#开发者) · [安全边界](#安全边界)**
 
