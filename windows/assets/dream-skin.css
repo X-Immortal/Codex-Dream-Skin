@@ -1249,10 +1249,11 @@ html[data-dream-skin="active"] [data-local-conversation-final-assistant="true"][
   max-width: 100%;
 }
 
-/* Native wide blocks escape the prose column with negative inline margins.
-   Keep tables inside the themed message and delegate width overflow to the
-   existing horizontal scroller. */
+/* The wide table and its scroller share a gutter outside the prose column.
+   Zero it at the source so their padding and negative margins agree. */
 html[data-dream-skin="active"] [data-markdown-text-style] [data-markdown-table="true"] {
+  --markdown-table-gutter: 0px !important;
+  --edge-fade-distance: 16px;
   box-sizing: border-box;
   width: 100% !important;
   max-width: 100% !important;
@@ -1261,7 +1262,7 @@ html[data-dream-skin="active"] [data-markdown-text-style] [data-markdown-table="
 }
 
 html[data-dream-skin="active"] [data-markdown-text-style]
-  [data-markdown-table="true"] > [class~="horizontal-scroll-fade-mask"] {
+  [data-markdown-table="true"] > :is([data-horizontal-scroll], [class~="horizontal-scroll-fade-mask"]) {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
@@ -1756,6 +1757,12 @@ html[data-dream-skin="active"] [data-markdown-table="true"] [data-block-actions=
   color: var(--ds-text);
   --color-text-tertiary: var(--ds-text);
   box-shadow: none !important;
+}
+/* The outer anchor stays mounted while the rounded toolbar fades out. */
+html[data-dream-skin="active"] [data-markdown-table="true"] [data-block-actions="true"] > .rounded-full {
+  background: rgb(var(--ds-panel-2-rgb) / var(--ds-upload-panel-alt-alpha, 1)) !important;
+  box-shadow: inset 0 0 0 1px rgb(var(--ds-text-rgb) / .24);
+  backdrop-filter: blur(12px);
 }
 html[data-dream-skin="active"] [data-markdown-copy="code-block"] code {
   color: var(--ds-text) !important;
