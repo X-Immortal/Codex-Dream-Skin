@@ -13,6 +13,40 @@ export function routeNotifications(services, send) {
   const pending = new Map();
   const seen = new Set();
   let sequence = 0;
+  let audio;
+
+  async function playSound(key) {
+    if (audio || !original.previewSound || !services.settings?.read) return;
+    const setting = await services.settings.read("notifications-sound");
+    let sound;
+    try { sound = setting.effective; }
+    finally { setting[Symbol.dispose]?.(); }
+    if (!pending.has(key) || !sound || sound === "none") return;
+
+    // Codex resolves built-in and imported sounds. Only the renderer receives the WAV bytes.
+    await original.previewSound(sound, async bytes => {
+      if (audio || !pending.has(key)) return false;
+      const context = new AudioContext();
+      audio = context;
+      try {
+        const [buffer] = await Promise.all([
+          context.decodeAudioData(new Uint8Array(bytes).buffer), context.resume(),
+        ]);
+        if (!pending.has(key)) return false;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        await new Promise(resolve => {
+          source.onended = resolve;
+          source.start();
+        });
+        return true;
+      } finally {
+        audio = null;
+        await context.close();
+      }
+    });
+  }
 
   function remove(key, hide = true) {
     const entry = pending.get(key);
@@ -32,6 +66,7 @@ export function routeNotifications(services, send) {
       clearTimeout(entry.timeout);
       entry.timeout = setTimeout(() => remove(key), 86400000);
       shown?.(document.hasFocus());
+      playSound(key).catch(() => console.warn("[dream-skin] notification sound unavailable"));
       return;
     }
     remove(key, kind === "timeout");
@@ -73,17 +108,9 @@ export function routeNotifications(services, send) {
       const key = ++sequence;
       const timeout = setTimeout(() => receive({ key, kind: "timeout" }), 8000);
       pending.set(key, { args, timeout });
-      const dispatch = (silent) => {
-        if (!pending.has(key)) return;
-        send({ key, title: item.title.slice(0, 256), body: item.body.slice(0, 2048),
-          actions: (item.actions ?? []).slice(0, 4).map(a => a.title),
-          reply: item.replyPlaceholder ?? null, silent });
-      };
-      if (!services.settings?.read) return dispatch(true);
-      Promise.resolve(services.settings.read("notifications-sound")).then(setting => {
-        try { dispatch(setting.effective === "none"); }
-        finally { setting[Symbol.dispose]?.(); }
-      }).catch(() => dispatch(true));
+      send({ key, title: item.title.slice(0, 256), body: item.body.slice(0, 2048),
+        actions: (item.actions ?? []).slice(0, 4).map(a => a.title),
+        reply: item.replyPlaceholder ?? null, silent: true });
     },
     hide(query) {
       for (const [key, { args: [item] }] of pending) {
@@ -96,7 +123,8 @@ export function routeNotifications(services, send) {
     get(target, property) {
       if (Object.hasOwn(target, property)) return target[property];
       const value = original[property];
-      return typeof value === "function" ? value.bind(original) : value;
+      // Reading .bind on a Codex RPC proxy invokes a remote method named "bind".
+      return typeof value === "function" ? (...args) => Reflect.apply(value, original, args) : value;
     },
   });
   services.notifications = replacement;
