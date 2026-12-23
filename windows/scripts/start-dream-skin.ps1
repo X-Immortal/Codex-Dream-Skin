@@ -147,22 +147,39 @@ try {
   $candidateMatchesCurrent = [bool]($null -ne $savedPathCandidate -and
     (Test-DreamSkinPathEqual -Left $savedPathCandidate.PackageRoot -Right $currentCodex.PackageRoot) -and
     (Test-DreamSkinPathEqual -Left $savedPathCandidate.Executable -Right $currentCodex.Executable))
+  $otherProfileRunning = $false
   if ($null -ne $savedPathCandidate -and $null -eq $savedCodex -and -not $candidateMatchesCurrent) {
-    $unverifiedSavedRunning = (Get-DreamSkinCodexProcesses -Codex $savedPathCandidate).Count -gt 0
+    # An unrelated profile may keep an old Store package alive after an update.
+    $oldProcesses = @(Get-DreamSkinCodexProcesses -Codex $savedPathCandidate)
+    $unverifiedSavedRunning = Test-DreamSkinPreviousProfileActive -Processes $oldProcesses `
+      -SavedProfile $previousState.profilePath -ProfilePath $ProfilePath
     $unverifiedSavedOwnsPort = Test-DreamSkinCodexPortOwner -Port $Port -Codex $savedPathCandidate
     if ($unverifiedSavedRunning -or $unverifiedSavedOwnsPort) {
       throw 'The saved Codex path is still active but no longer matches a registered OpenAI.Codex package. Close it manually; state was preserved.'
     }
+    $otherProfileRunning = $oldProcesses.Count -gt 0
   }
 
   $currentProcesses = @(Get-DreamSkinCodexProcesses -Codex $currentCodex)
+  # Unattended launches can coexist with ordinary Codex. Keep process selection,
+  # listener validation and rollback scoped to the same managed profile.
+  if (-not ($RestartExisting -or $PromptRestart -or $ProfilePathExplicit) -and $currentProcesses.Count -gt 0) {
+    $profileProcesses = @($currentProcesses | Where-Object {
+      Test-DreamSkinProcessProfile -CommandLine $_.CommandLine -ProfilePath $ProfilePath
+    })
+    if ($profileProcesses.Count -lt $currentProcesses.Count) {
+      $otherProfileRunning = $true
+      $currentCodex | Add-Member -NotePropertyName ManagedProfilePath -NotePropertyValue $ProfilePath
+      $currentProcesses = $profileProcesses
+    }
+  }
   $codexToStop = $currentCodex
   $cdpIdentity = Get-DreamSkinVerifiedCdpIdentity -Port $Port -Codex $currentCodex
   if ($null -eq $cdpIdentity) {
     # After a Store auto-update the running (older) package still owns the
     # verified endpoint while Get-DreamSkinCodexInstall already resolves to
     # the new one.  Adopt the running install instead of restarting it.
-    $runningRegistered = Get-DreamSkinVerifiedCdpIdentityForAnyRegistered -Port $Port
+    $runningRegistered = Get-DreamSkinVerifiedCdpIdentityForAnyRegistered -Port $Port -ProfilePath $currentCodex.ManagedProfilePath
     if ($null -ne $runningRegistered) {
       $cdpIdentity = $runningRegistered.Identity
       $codex = $runningRegistered.Codex
@@ -196,6 +213,7 @@ try {
   $pendingAppearanceTransaction = Test-DreamSkinPendingAppearanceTransaction `
     -BackupPath $BackupPath
   if ($pendingAppearanceTransaction) {
+    if ($otherProfileRunning) { throw 'Close other Codex profiles before recovering interrupted appearance settings.' }
     # A previous process ended before it could commit or recover appearance.
     # Do not reuse its live session: the locked restart path closes Codex first,
     # then Install-DreamSkinBaseTheme performs the durable three-way recovery.
@@ -303,18 +321,19 @@ try {
       }
     }
     if ($null -eq (Get-DreamSkinVerifiedCdpIdentity -Port $Port -Codex $codex)) {
-      # Codex is closed on this path; sync the appearanceTheme pin to the
-      # active theme before launching (config writes race the app while it runs).
-      try {
-        $appearanceTransaction = Install-DreamSkinBaseTheme `
-          -ConfigPath $ConfigPath -BackupPath $BackupPath `
-          -AppearanceTheme (Get-DreamSkinActiveThemeAppearance -ThemeDirectory $themePaths.Active) `
-          -PassThruTransaction
-        if ($null -ne $appearanceTransaction) { $appearanceRecovery = 'retained' }
-      } catch {
-        $appearanceTransaction = $null
-        $appearanceRecovery = 'not-needed'
-        Write-Warning "Could not sync Codex appearanceTheme to the active theme: $($_.Exception.Message)"
+      # Avoid racing another profile's writes to the shared appearance settings.
+      if (-not $otherProfileRunning) {
+        try {
+          $appearanceTransaction = Install-DreamSkinBaseTheme `
+            -ConfigPath $ConfigPath -BackupPath $BackupPath `
+            -AppearanceTheme (Get-DreamSkinActiveThemeAppearance -ThemeDirectory $themePaths.Active) `
+            -PassThruTransaction
+          if ($null -ne $appearanceTransaction) { $appearanceRecovery = 'retained' }
+        } catch {
+          $appearanceTransaction = $null
+          $appearanceRecovery = 'not-needed'
+          Write-Warning "Could not sync Codex appearanceTheme to the active theme: $($_.Exception.Message)"
+        }
       }
       $startFailureCategory = 'port-unavailable'
       if (-not (Test-DreamSkinPortAvailable -Port $Port)) {

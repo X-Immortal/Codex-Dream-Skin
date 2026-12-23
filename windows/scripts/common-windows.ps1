@@ -1292,6 +1292,36 @@ function Test-DreamSkinPortAvailable {
   return (Get-DreamSkinPortListeners -Port $Port).Count -eq 0
 }
 
+function Get-DreamSkinProcessProfile {
+  param([string]$CommandLine)
+  $profiles = [regex]::Matches($CommandLine,
+    '(?i)(?:^|\s)(?:"--user-data-dir=([^"]+)"|--user-data-dir="([^"]+)"|--user-data-dir=([^\s"]+))(?=\s|$)')
+  if ($profiles.Count -ne 1) { return $null }
+  $directory = $profiles[0].Result('$1$2$3')
+  if ($directory -notmatch '^[a-zA-Z]:[\\/]') { return $null }
+  return $directory
+}
+
+function Test-DreamSkinProcessProfile {
+  param([string]$CommandLine, [string]$ProfilePath)
+  if (-not $ProfilePath) { return $true }
+  $directory = Get-DreamSkinProcessProfile -CommandLine $CommandLine
+  return Test-DreamSkinPathEqual -Left $directory -Right $ProfilePath
+}
+
+function Test-DreamSkinPreviousProfileActive {
+  param([object[]]$Processes, [string]$SavedProfile, [string]$ProfilePath)
+  foreach ($process in $Processes) {
+    $directory = Get-DreamSkinProcessProfile -CommandLine $process.CommandLine
+    if (-not $directory -or -not $SavedProfile -or
+      (Test-DreamSkinPathEqual -Left $directory -Right $SavedProfile) -or
+      (Test-DreamSkinPathEqual -Left $directory -Right $ProfilePath)) {
+      return $true
+    }
+  }
+  return $false
+}
+
 function Test-DreamSkinCodexPortOwner {
   param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex)
   $listeners = Get-DreamSkinPortListeners -Port $Port
@@ -1300,7 +1330,8 @@ function Test-DreamSkinCodexPortOwner {
     if ($listener.LocalAddress -notin @('127.0.0.1', '::1')) { return $false }
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$listener.OwningProcess)" -ErrorAction SilentlyContinue
     $processPath = if ($process) { Get-DreamSkinProcessExecutablePath -ProcessInfo $process } else { $null }
-    if (-not $processPath -or -not (Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable)) {
+    if (-not $processPath -or -not (Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable) -or
+      -not (Test-DreamSkinProcessProfile -CommandLine $process.CommandLine -ProfilePath $Codex.ManagedProfilePath)) {
       return $false
     }
   }
@@ -1334,8 +1365,9 @@ function Get-DreamSkinVerifiedCdpIdentityForAnyRegistered {
   # any registered OpenAI.Codex install keeps the strict owner validation
   # (every candidate passed the same package identity checks) without
   # restarting a healthy skinned Codex just because the Store updated.
-  param([int]$Port)
+  param([int]$Port, [string]$ProfilePath)
   foreach ($install in @(Get-DreamSkinRegisteredCodexInstalls)) {
+    if ($ProfilePath) { $install | Add-Member -NotePropertyName ManagedProfilePath -NotePropertyValue $ProfilePath }
     $identity = Get-DreamSkinVerifiedCdpIdentity -Port $Port -Codex $install
     if ($null -ne $identity) {
       return [pscustomobject]@{
@@ -1511,7 +1543,8 @@ function Get-DreamSkinCodexProcesses {
   return @(Get-CimInstance Win32_Process -Filter "Name = 'ChatGPT.exe'" -ErrorAction SilentlyContinue |
     Where-Object {
       $processPath = Get-DreamSkinProcessExecutablePath -ProcessInfo $_
-      Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable
+      (Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable) -and
+        (Test-DreamSkinProcessProfile -CommandLine $_.CommandLine -ProfilePath $Codex.ManagedProfilePath)
     })
 }
 
@@ -1556,7 +1589,8 @@ function Stop-DreamSkinCodex {
   foreach ($item in $remaining) {
     $current = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$item.ProcessId)" -ErrorAction SilentlyContinue
     $currentPath = if ($current) { Get-DreamSkinProcessExecutablePath -ProcessInfo $current } else { $null }
-    if ($currentPath -and (Test-DreamSkinPathEqual -Left $currentPath -Right $Codex.Executable)) {
+    if ($currentPath -and (Test-DreamSkinPathEqual -Left $currentPath -Right $Codex.Executable) -and
+      (Test-DreamSkinProcessProfile -CommandLine $current.CommandLine -ProfilePath $Codex.ManagedProfilePath)) {
       Stop-Process -Id $item.ProcessId -Force -ErrorAction SilentlyContinue
     }
   }
